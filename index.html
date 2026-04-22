@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ScreenCast – Live Screen Share</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #1a1b1e;
+  --sidebar: #141517;
+  --surface: #25262b;
+  --surface2: #2c2e33;
+  --border: rgba(255,255,255,0.06);
+  --border2: rgba(255,255,255,0.1);
+  --text: #c9cdd4;
+  --text-bright: #e8eaed;
+  --muted: #5c5f66;
+  --accent: #5865f2;
+  --accent-hover: #4752c4;
+  --green: #3ba55c;
+  --green-text: #57f287;
+  --red: #ed4245;
+  --yellow: #faa81a;
+  --font: 'DM Sans', sans-serif;
+  --mono: 'DM Mono', monospace;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100vh;
+}
+
+/* ── LAYOUT ── */
+.app {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── SIDEBAR ── */
+.sidebar {
+  width: 240px;
+  min-width: 240px;
+  background: var(--sidebar);
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-header {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-logo {
+  width: 32px; height: 32px;
+  background: var(--accent);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.app-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-bright);
+  letter-spacing: -0.3px;
+}
+
+.sidebar-section {
+  padding: 16px 8px 8px;
+}
+
+.sidebar-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 8px 6px;
+}
+
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+  user-select: none;
+}
+
+.sidebar-item:hover { background: var(--surface); color: var(--text); }
+.sidebar-item.active { background: var(--surface2); color: var(--text-bright); }
+
+.sidebar-item-icon {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.room-tag {
+  margin-left: auto;
+  font-size: 11px;
+  font-family: var(--mono);
+  background: var(--surface2);
+  padding: 2px 7px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+.room-tag.live {
+  background: rgba(59,165,92,0.2);
+  color: var(--green-text);
+}
+
+/* User panel */
+.user-panel {
+  margin-top: auto;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.avatar {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.avatar-status {
+  position: absolute;
+  bottom: -1px; right: -1px;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--sidebar);
+}
+
+.avatar-status.offline { background: var(--muted); }
+.avatar-status.broadcasting { background: var(--red); animation: blink 1.5s infinite; }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+.user-info { flex: 1; min-width: 0; }
+.user-name { font-size: 13px; font-weight: 600; color: var(--text-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.user-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── MAIN CONTENT ── */
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Content header */
+.content-header {
+  height: 48px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 10px;
+}
+
+.content-header-icon { font-size: 18px; color: var(--muted); }
+.content-header-title { font-size: 15px; font-weight: 700; color: var(--text-bright); }
+.content-header-sep { color: var(--border2); margin: 0 4px; }
+.content-header-sub { font-size: 13px; color: var(--muted); }
+
+/* Panels */
+.panel { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+.panel.active { display: flex; }
+
+/* ── LOBBY PANEL ── */
+.lobby {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+
+.lobby-inner {
+  max-width: 480px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.lobby-hero {
+  text-align: center;
+}
+
+.lobby-title {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-bright);
+  letter-spacing: -0.5px;
+  margin-bottom: 8px;
+}
+
+.lobby-sub {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.lobby-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.lobby-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-card:hover { border-color: var(--border2); background: var(--surface2); }
+.lobby-card:active { transform: scale(0.98); }
+
+.lobby-card-icon {
+  width: 36px; height: 36px;
+  border-radius: 8px;
+  background: rgba(88,101,242,0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.lobby-card-title { font-size: 14px; font-weight: 600; color: var(--text-bright); }
+.lobby-card-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+/* ── BROADCAST PANEL ── */
+.broadcast-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.video-area {
+  flex: 1;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.video-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.video-placeholder-icon { font-size: 56px; opacity: 0.2; }
+.video-placeholder-text { font-size: 15px; color: var(--muted); }
+
+/* Live indicator overlay */
+.stream-overlay {
+  position: absolute;
+  top: 12px; left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(0,0,0,0.65);
+  backdrop-filter: blur(6px);
+  border-radius: 100px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green-text);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.stream-overlay.visible { opacity: 1; }
+.stream-overlay-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-text); animation: blink 1.5s infinite; }
+
+/* Bottom controls bar */
+.controls-bar {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+}
+
+.ctrl-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--font);
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.ctrl-btn-primary { background: var(--accent); color: white; }
+.ctrl-btn-primary:hover { background: var(--accent-hover); }
+.ctrl-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ctrl-btn-danger { background: rgba(237,66,69,0.15); color: var(--red); border: 1px solid rgba(237,66,69,0.25); }
+.ctrl-btn-danger:hover { background: rgba(237,66,69,0.25); }
+
+.ctrl-btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.ctrl-btn-ghost:hover { border-color: var(--border2); }
+
+/* Room ID display in controls */
+.room-id-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text-bright);
+}
+
+.room-id-chip span { color: var(--muted); font-size: 11px; }
+
+.copy-room-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0;
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+.copy-room-btn:hover { color: var(--text-bright); }
+
+.viewer-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.viewer-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+/* ── JOIN MODAL ── */
+.modal-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-backdrop.open { display: flex; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  padding: 28px;
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: pop 0.15s ease;
+}
+
+@keyframes pop { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.modal-title { font-size: 18px; font-weight: 700; color: var(--text-bright); }
+.modal-sub { font-size: 13px; color: var(--muted); line-height: 1.5; margin-top: -10px; }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 12px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--muted); }
+
+.field-input {
+  background: var(--bg);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-family: var(--mono);
+  color: var(--text-bright);
+  outline: none;
+  transition: border-color 0.15s;
+  letter-spacing: 0.5px;
+}
+
+.field-input:focus { border-color: var(--accent); }
+.field-input::placeholder { color: var(--muted); font-family: var(--font); letter-spacing: 0; }
+
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ── TOAST ── */
+.toast {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-bright);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 500;
+  white-space: nowrap;
+}
+
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.error { color: var(--red); border-color: rgba(237,66,69,0.3); }
+.toast.success { color: var(--green-text); border-color: rgba(59,165,92,0.3); }
+
+/* ── VIEWER LIST (sidebar) ── */
+.viewer-list { padding: 0 8px; }
+.viewer-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.viewer-avatar {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: var(--surface2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 640px) {
+  .sidebar { width: 200px; min-width: 200px; }
+  .lobby-cards { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+  .sidebar { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ── SIDEBAR ── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="app-logo">📡</div>
+      <div class="app-name">ScreenCast</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Channels</div>
+      <div class="sidebar-item active" onclick="showPanel('lobby')">
+        <div class="sidebar-item-icon">#</div>
+        general
+      </div>
+      <div class="sidebar-item" id="screen-channel-item" onclick="showPanel('broadcast')">
+        <div class="sidebar-item-icon">🖥</div>
+        screen-share
+        <span class="room-tag" id="sidebar-room-tag"></span>
+      </div>
+    </div>
+
+    <div class="sidebar-section" id="viewers-section" style="display:none">
+      <div class="sidebar-label">In call — <span id="in-call-count">0</span></div>
+      <div class="viewer-list" id="viewer-list"></div>
+    </div>
+
+    <div class="user-panel">
+      <div class="avatar" id="my-avatar">
+        <span id="my-initials">?</span>
+        <div class="avatar-status offline" id="avatar-status"></div>
+      </div>
+      <div class="user-info">
+        <div class="user-name" id="my-username">Set name…</div>
+        <div class="user-sub" id="my-status-text">offline</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <div class="content">
+
+    <!-- Header -->
+    <div class="content-header">
+      <div class="content-header-icon" id="header-icon">🏠</div>
+      <div class="content-header-title" id="header-title">general</div>
+      <div class="content-header-sep">|</div>
+      <div class="content-header-sub" id="header-sub">Welcome to ScreenCast</div>
+    </div>
+
+    <!-- ── LOBBY PANEL ── -->
+    <div class="panel active" id="panel-lobby">
+      <div class="lobby">
+        <div class="lobby-inner">
+          <div class="lobby-hero">
+            <div class="lobby-title">Welcome to ScreenCast 📡</div>
+            <div class="lobby-sub">Share your screen with anyone in real-time — just like Discord. Works across devices on any network.</div>
+          </div>
+          <div class="lobby-cards">
+            <div class="lobby-card" onclick="startBroadcast()">
+              <div class="lobby-card-icon">🖥</div>
+              <div class="lobby-card-title">Share Screen</div>
+              <div class="lobby-card-desc">Start broadcasting. Share the Room ID with others so they can join and watch live.</div>
+            </div>
+            <div class="lobby-card" onclick="openJoinModal()">
+              <div class="lobby-card-icon">👁</div>
+              <div class="lobby-card-title">Watch Stream</div>
+              <div class="lobby-card-desc">Enter a Room ID from a broadcaster and watch their screen live, peer-to-peer.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── BROADCAST PANEL ── -->
+    <div class="panel" id="panel-broadcast">
+      <div class="broadcast-layout">
+        <div class="video-area" id="video-area">
+          <video id="local-video" autoplay muted playsinline style="display:none"></video>
+          <video id="remote-video" autoplay playsinline style="display:none"></video>
+
+          <div class="video-placeholder" id="video-placeholder">
+            <div class="video-placeholder-icon">🖥</div>
+            <div class="video-placeholder-text" id="placeholder-text">No screen being shared</div>
+          </div>
+
+          <div class="stream-overlay" id="stream-overlay">
+            <div class="stream-overlay-dot"></div>
+            LIVE
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <!-- Broadcaster controls -->
+          <div id="broadcaster-controls" style="display:none;align-items:center;gap:10px;flex:1;flex-wrap:wrap">
+            <div class="room-id-chip">
+              <span>Room ID</span>
+              <strong id="room-id-val">—</strong>
+              <button class="copy-room-btn" onclick="copyRoomId()" title="Copy Room ID">⧉</button>
+            </div>
+            <button class="ctrl-btn ctrl-btn-primary" id="share-screen-btn" onclick="shareScreen()">🖥 Share Screen</button>
+            <button class="ctrl-btn ctrl-btn-danger" id="stop-share-btn" style="display:none" onclick="stopSharing()">■ Stop Sharing</button>
+            <div class="viewer-pill" id="viewer-pill" style="display:none">
+              <div class="viewer-dot"></div>
+              <span id="viewer-count-text">0 watching</span>
+            </div>
+          </div>
+
+          <!-- Viewer controls -->
+          <div id="viewer-controls" style="display:none;align-items:center;gap:10px;flex:1;flex-wrap:wrap">
+            <div class="room-id-chip">
+              <span>Watching</span>
+              <strong id="watching-room-id">—</strong>
+            </div>
+            <div class="viewer-pill" id="stream-status-pill">
+              <div class="viewer-dot" style="background:var(--yellow)"></div>
+              <span id="stream-status-text">Connecting…</span>
+            </div>
+            <button class="ctrl-btn ctrl-btn-danger" style="margin-left:auto" onclick="leaveRoom()">Leave</button>
+          </div>
+
+          <!-- Default (not in a call) -->
+          <div id="default-controls" style="display:flex;align-items:center;gap:10px;flex:1">
+            <button class="ctrl-btn ctrl-btn-primary" onclick="startBroadcast()">🖥 Start Broadcasting</button>
+            <button class="ctrl-btn ctrl-btn-ghost" onclick="openJoinModal()">👁 Watch a Stream</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── JOIN MODAL ── -->
+<div class="modal-backdrop" id="join-modal">
+  <div class="modal">
+    <div class="modal-title">Join a Screen Share</div>
+    <div class="modal-sub">Enter the Room ID shared by the broadcaster.</div>
+    <div class="field">
+      <div class="field-label">Your Name</div>
+      <input class="field-input" id="join-name" placeholder="e.g. Alex" maxlength="20" />
+    </div>
+    <div class="field">
+      <div class="field-label">Room ID</div>
+      <input class="field-input" id="join-room-id" placeholder="e.g. CAST-AB12CD" maxlength="20" style="text-transform:uppercase" />
+    </div>
+    <div class="modal-actions">
+      <button class="ctrl-btn ctrl-btn-ghost" onclick="closeJoinModal()">Cancel</button>
+      <button class="ctrl-btn ctrl-btn-primary" onclick="joinAsViewer()">Join →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── NAME MODAL ── -->
+<div class="modal-backdrop" id="name-modal">
+  <div class="modal">
+    <div class="modal-title">What's your name?</div>
+    <div class="modal-sub">This will be shown to others in the call.</div>
+    <div class="field">
+      <div class="field-label">Display Name</div>
+      <input class="field-input" id="host-name" placeholder="e.g. Jordan" maxlength="20" />
+    </div>
+    <div class="modal-actions">
+      <button class="ctrl-btn ctrl-btn-primary" onclick="confirmBroadcast()">Start Broadcasting →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── TOAST ── -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────────
+let myName = '';
+let myPeerId = null;
+let peer = null;
+let role = null; // 'broadcaster' | 'viewer'
+let roomId = null;
+
+// Broadcaster state
+let localStream = null;
+let viewerConnections = {}; // peerId → MediaConnection
+
+// Viewer state
+let broadcastConn = null;
+let broadcastCall = null;
+let broadcastPeerId = null; // broadcaster's peer ID (roomId is used as their peer ID)
+
+// Data connections for metadata (names, viewer lists)
+let dataConnections = {}; // peerId → DataConnection
+let viewers = {}; // peerId → { name }
+
+// ─────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────
+function genRoomId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let id = 'CAST-';
+  for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  return id;
+}
+
+function showToast(msg, type='', duration=2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' ' + type : '');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.className = 'toast', duration);
+}
+
+function showPanel(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+  if (name === 'lobby') {
+    document.querySelector('.sidebar-item').classList.add('active');
+    setHeader('🏠', 'general', 'Welcome to ScreenCast');
+  } else if (name === 'broadcast') {
+    document.getElementById('screen-channel-item').classList.add('active');
+    setHeader('🖥', 'screen-share', role === 'broadcaster' ? 'Broadcasting' : role === 'viewer' ? 'Watching' : 'Screen Share');
+  }
+}
+
+function setHeader(icon, title, sub) {
+  document.getElementById('header-icon').textContent = icon;
+  document.getElementById('header-title').textContent = title;
+  document.getElementById('header-sub').textContent = sub;
+}
+
+function setMyStatus(status) {
+  const dot = document.getElementById('avatar-status');
+  const sub = document.getElementById('my-status-text');
+  dot.className = 'avatar-status ' + status;
+  if (status === 'broadcasting') sub.textContent = 'broadcasting';
+  else if (status === 'offline') sub.textContent = 'offline';
+  else sub.textContent = 'online';
+}
+
+// ─────────────────────────────────────────────────────────────────
+// PeerJS Setup
+// ─────────────────────────────────────────────────────────────────
+function initPeer(customId) {
+  return new Promise((resolve, reject) => {
+    const config = {
+      host: '0.peerjs.com',
+      port: 443,
+      path: '/',
+      secure: true,
+      debug: 0,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:global.stun.twilio.com:3478' }
+        ]
+      }
+    };
+    const p = customId ? new Peer(customId, config) : new Peer(config);
+    p.on('open', id => { resolve({ peer: p, id }); });
+    p.on('error', e => {
+      if (e.type === 'unavailable-id') reject(new Error('Room ID already in use. Try again.'));
+      else reject(e);
+    });
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────
+// BROADCAST FLOW
+// ─────────────────────────────────────────────────────────────────
+function startBroadcast() {
+  document.getElementById('name-modal').classList.add('open');
+  setTimeout(() => document.getElementById('host-name').focus(), 100);
+}
+
+async function confirmBroadcast() {
+  const name = document.getElementById('host-name').value.trim();
+  if (!name) { showToast('Please enter your name', 'error'); return; }
+  myName = name;
+  document.getElementById('name-modal').classList.remove('open');
+  document.getElementById('my-username').textContent = name;
+  document.getElementById('my-initials').textContent = name[0].toUpperCase();
+
+  roomId = genRoomId();
+
+  showToast('Connecting to relay…');
+
+  try {
+    const { peer: p, id } = await initPeer(roomId);
+    peer = p;
+    myPeerId = id;
+  } catch (e) {
+    showToast('Connection failed: ' + e.message, 'error', 4000);
+    return;
+  }
+
+  role = 'broadcaster';
+  setMyStatus('online');
+  showPanel('broadcast');
+
+  document.getElementById('default-controls').style.display = 'none';
+  document.getElementById('broadcaster-controls').style.display = 'flex';
+  document.getElementById('room-id-val').textContent = roomId;
+  const tag = document.getElementById('sidebar-room-tag');
+  tag.textContent = 'LIVE';
+  tag.className = 'room-tag live';
+
+  document.getElementById('viewers-section').style.display = 'block';
+  setHeader('🖥', 'screen-share', 'Broadcasting — share your Room ID');
+
+  // Listen for viewer calls
+  peer.on('call', handleViewerCall);
+  // Listen for data connections (names)
+  peer.on('connection', handleDataConn);
+
+  showToast('Room created! Share: ' + roomId, 'success', 4000);
+}
+
+async function shareScreen() {
+  try {
+    localStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+  } catch(e) {
+    showToast('Screen sharing cancelled or denied', 'error');
+    return;
+  }
+
+  const video = document.getElementById('local-video');
+  video.srcObject = localStream;
+  video.style.display = 'block';
+  document.getElementById('video-placeholder').style.display = 'none';
+  document.getElementById('stream-overlay').classList.add('visible');
+  document.getElementById('share-screen-btn').style.display = 'none';
+  document.getElementById('stop-share-btn').style.display = 'flex';
+  document.getElementById('viewer-pill').style.display = 'flex';
+
+  setMyStatus('broadcasting');
+  setHeader('🖥', 'screen-share', 'Broadcasting live');
+
+  // If viewers are already connected, push stream to them
+  Object.keys(viewerConnections).forEach(vid => {
+    callViewer(vid);
+  });
+
+  localStream.getVideoTracks()[0].addEventListener('ended', stopSharing);
+}
+
+function callViewer(viewerId) {
+  if (!localStream) return;
+  const call = peer.call(viewerId, localStream, { metadata: { name: myName } });
+  call.on('error', e => console.warn('call error', e));
+}
+
+function handleViewerCall(call) {
+  // A viewer is calling us (to set up a media channel back to them)
+  // In broadcast mode, viewers call the broadcaster.
+  // Answer with the stream if we have it, or null
+  call.answer(localStream || undefined);
+  const vid = call.peer;
+  viewerConnections[vid] = call;
+  updateViewerCount();
+
+  call.on('close', () => {
+    delete viewerConnections[vid];
+    removeViewer(vid);
+    updateViewerCount();
+  });
+  call.on('error', () => {
+    delete viewerConnections[vid];
+    removeViewer(vid);
+    updateViewerCount();
+  });
+}
+
+function handleDataConn(conn) {
+  const vid = conn.peer;
+  dataConnections[vid] = conn;
+
+  conn.on('data', data => {
+    if (data.type === 'hello') {
+      viewers[vid] = { name: data.name };
+      addViewerToList(vid, data.name);
+      // If we're sharing, call them back so they get the stream
+      if (localStream) callViewer(vid);
+    }
+  });
+
+  conn.on('close', () => {
+    delete dataConnections[vid];
+    removeViewer(vid);
+    updateViewerCount();
+  });
+}
+
+function stopSharing() {
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  document.getElementById('local-video').srcObject = null;
+  document.getElementById('local-video').style.display = 'none';
+  document.getElementById('video-placeholder').style.display = 'flex';
+  document.getElementById('placeholder-text').textContent = 'Screen sharing stopped';
+  document.getElementById('stream-overlay').classList.remove('visible');
+  document.getElementById('share-screen-btn').style.display = 'flex';
+  document.getElementById('stop-share-btn').style.display = 'none';
+  setMyStatus('online');
+  showToast('Screen sharing stopped');
+}
+
+function updateViewerCount() {
+  const count = Object.keys(viewerConnections).length + Object.keys(viewers).length;
+  const unique = Math.max(Object.keys(viewers).length, Object.keys(viewerConnections).length);
+  document.getElementById('viewer-count-text').textContent = unique + ' watching';
+  document.getElementById('in-call-count').textContent = unique;
+}
+
+function addViewerToList(id, name) {
+  const list = document.getElementById('viewer-list');
+  const el = document.createElement('div');
+  el.className = 'viewer-item';
+  el.id = 'viewer-' + id;
+  el.innerHTML = `<div class="viewer-avatar">${name[0].toUpperCase()}</div>${name}`;
+  list.appendChild(el);
+  updateViewerCount();
+}
+
+function removeViewer(id) {
+  delete viewers[id];
+  const el = document.getElementById('viewer-' + id);
+  if (el) el.remove();
+  updateViewerCount();
+}
+
+function copyRoomId() {
+  if (!roomId) return;
+  navigator.clipboard.writeText(roomId).then(() => showToast('Room ID copied!', 'success'));
+}
+
+// ─────────────────────────────────────────────────────────────────
+// VIEWER FLOW
+// ─────────────────────────────────────────────────────────────────
+function openJoinModal() {
+  document.getElementById('join-modal').classList.add('open');
+  setTimeout(() => document.getElementById('join-name').focus(), 100);
+}
+
+function closeJoinModal() {
+  document.getElementById('join-modal').classList.remove('open');
+}
+
+async function joinAsViewer() {
+  const name = document.getElementById('join-name').value.trim();
+  const rid = document.getElementById('join-room-id').value.trim().toUpperCase();
+  if (!name) { showToast('Please enter your name', 'error'); return; }
+  if (!rid) { showToast('Please enter a Room ID', 'error'); return; }
+
+  myName = name;
+  roomId = rid;
+  broadcastPeerId = rid;
+  document.getElementById('join-modal').classList.remove('open');
+  document.getElementById('my-username').textContent = name;
+  document.getElementById('my-initials').textContent = name[0].toUpperCase();
+
+  showToast('Connecting…');
+
+  try {
+    const { peer: p, id } = await initPeer();
+    peer = p;
+    myPeerId = id;
+  } catch(e) {
+    showToast('Failed to connect: ' + e.message, 'error', 4000);
+    return;
+  }
+
+  role = 'viewer';
+  setMyStatus('online');
+  showPanel('broadcast');
+
+  document.getElementById('default-controls').style.display = 'none';
+  document.getElementById('viewer-controls').style.display = 'flex';
+  document.getElementById('watching-room-id').textContent = roomId;
+  document.getElementById('stream-status-text').textContent = 'Connecting to broadcaster…';
+  document.getElementById('placeholder-text').textContent = 'Waiting for screen share…';
+  setHeader('🖥', 'screen-share', 'Watching: ' + roomId);
+
+  // Open data connection to broadcaster to say hello
+  const dc = peer.connect(broadcastPeerId, { reliable: true, metadata: { name } });
+  dc.on('open', () => {
+    dc.send({ type: 'hello', name });
+  });
+  dc.on('error', () => {
+    showToast('Could not reach broadcaster. Check the Room ID.', 'error', 5000);
+    document.getElementById('stream-status-text').textContent = 'Connection failed';
+  });
+
+  // Wait to receive a call from broadcaster
+  peer.on('call', incomingCall => {
+    incomingCall.answer();
+    broadcastCall = incomingCall;
+
+    incomingCall.on('stream', stream => {
+      const video = document.getElementById('remote-video');
+      video.srcObject = stream;
+      video.style.display = 'block';
+      document.getElementById('video-placeholder').style.display = 'none';
+      document.getElementById('stream-overlay').classList.add('visible');
+      document.getElementById('stream-status-text').textContent = 'Live';
+      const sp = document.getElementById('stream-status-pill');
+      sp.querySelector('.viewer-dot').style.background = 'var(--green-text)';
+    });
+
+    incomingCall.on('close', () => {
+      document.getElementById('stream-status-text').textContent = 'Stream ended';
+      document.getElementById('remote-video').style.display = 'none';
+      document.getElementById('video-placeholder').style.display = 'flex';
+      document.getElementById('stream-overlay').classList.remove('visible');
+      document.getElementById('placeholder-text').textContent = 'Broadcaster stopped sharing';
+    });
+  });
+
+  showToast('Joined room: ' + roomId, 'success');
+}
+
+function leaveRoom() {
+  if (broadcastCall) { broadcastCall.close(); broadcastCall = null; }
+  if (peer) { peer.destroy(); peer = null; }
+  Object.values(viewerConnections).forEach(c => c.close());
+  viewerConnections = {};
+  viewers = {};
+  role = null;
+  roomId = null;
+  localStream = null;
+
+  document.getElementById('remote-video').style.display = 'none';
+  document.getElementById('local-video').style.display = 'none';
+  document.getElementById('video-placeholder').style.display = 'flex';
+  document.getElementById('placeholder-text').textContent = 'No screen being shared';
+  document.getElementById('stream-overlay').classList.remove('visible');
+  document.getElementById('viewer-controls').style.display = 'none';
+  document.getElementById('broadcaster-controls').style.display = 'none';
+  document.getElementById('default-controls').style.display = 'flex';
+  document.getElementById('viewers-section').style.display = 'none';
+  document.getElementById('viewer-list').innerHTML = '';
+  const tag = document.getElementById('sidebar-room-tag');
+  tag.textContent = '';
+  tag.className = 'room-tag';
+  setMyStatus('offline');
+  showPanel('lobby');
+  showToast('You left the room');
+}
+
+// Also handle broadcaster leaving
+function leaveAsHost() {
+  stopSharing();
+  if (peer) { peer.destroy(); peer = null; }
+  leaveRoom();
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Modal keyboard handling
+// ─────────────────────────────────────────────────────────────────
+document.getElementById('join-room-id').addEventListener('keydown', e => { if (e.key === 'Enter') joinAsViewer(); });
+document.getElementById('host-name').addEventListener('keydown', e => { if (e.key === 'Enter') confirmBroadcast(); });
+document.getElementById('join-name').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('join-room-id').focus(); });
+
+// Close modals on backdrop click
+document.getElementById('join-modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeJoinModal(); });
+</script>
+
+</body>
+</html>
